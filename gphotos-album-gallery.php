@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       GPhotos Album Gallery
  * Description:       Tampilkan SEMUA foto dari link album Google Photos (photos.app.goo.gl) di post, dengan tampilan justified + lightbox seperti halaman Google Photos. Tanpa batas 100 foto.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            GwiGwi
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GPAG_VER', '1.1.0' );
+define( 'GPAG_VER', '1.1.1' );
 define( 'GPAG_FILE', __FILE__ );
 define( 'GPAG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'GPAG_URL', plugin_dir_url( __FILE__ ) );

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- Migrasi juga mendukung shortcode `[embed-google-photos-album link="..."]` (plugin Embed Google Photos album easily).
+
 ## 1.1.0
 - **Slideshow otomatis**: tombol play/pause (atau tombol Spasi), bilah progres, kecepatan bisa diatur di pengaturan.
 - **Zoom**: pinch & double-tap di HP; scroll mouse, double-click, dan tombol kaca pembesar di desktop. Geser foto saat diperbesar; resolusi asli dimuat otomatis supaya tetap tajam.

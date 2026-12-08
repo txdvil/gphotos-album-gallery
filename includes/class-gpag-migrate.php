@@ -2,7 +2,9 @@
 /**
  * Migrasi dari plugin galeri Google Photos lain ke [gphotos_album].
  *
- * Didukung: [jzsa-album link="..."] (plugin "Janzeman Shared Albums").
+ * Didukung:
+ *  - [jzsa-album link="..."]                (Janzeman Shared Albums for Google Photos)
+ *  - [embed-google-photos-album link="..."]  (Embed Google Photos album easily)
  * Dicari di isi post (editor klasik / Gutenberg) dan data Elementor (_elementor_data).
  * Isi post diubah lewat wp_update_post sehingga WordPress menyimpan revisi (bisa dikembalikan).
  */
@@ -13,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class GPAG_Migrate {
 
-	const TAGS = array( 'jzsa-album' );
+	const TAGS = array( 'jzsa-album', 'embed-google-photos-album' );
 
 	public static function init() {
 		// Selama plugin lama tidak aktif, shortcode lamanya ikut ditampilkan dengan galeri ini.
@@ -73,9 +75,18 @@ class GPAG_Migrate {
 		return array( $new, $count, $links );
 	}
 
+	private static function has_tag( $text ) {
+		foreach ( self::TAGS as $tag ) {
+			if ( false !== strpos( (string) $text, '[' . $tag ) || false !== strpos( (string) $text, $tag ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static function walk( &$node, &$count, &$links ) {
 		if ( is_string( $node ) ) {
-			if ( false !== strpos( $node, '[jzsa-' ) ) {
+			if ( self::has_tag( $node ) ) {
 				list( $node, $c, $l ) = self::convert_text( $node );
 				$count += $c;
 				$links  = array_merge( $links, $l );
@@ -93,9 +104,13 @@ class GPAG_Migrate {
 	 */
 	public static function scan() {
 		global $wpdb;
-		$like  = '%' . $wpdb->esc_like( '[jzsa-album' ) . '%';
-		$ids_c = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_content LIKE %s AND post_status NOT IN ('trash','auto-draft','inherit') AND post_type <> 'revision'", $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$ids_e = $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_elementor_data' AND pm.meta_value LIKE %s AND p.post_status NOT IN ('trash','auto-draft','inherit') AND p.post_type <> 'revision'", '%jzsa-album%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$ids_c = array();
+		$ids_e = array();
+		foreach ( self::TAGS as $tag ) {
+			$like  = '%' . $wpdb->esc_like( '[' . $tag ) . '%';
+			$ids_c = array_merge( $ids_c, $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_content LIKE %s AND post_status NOT IN ('trash','auto-draft','inherit') AND post_type <> 'revision'", $like ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$ids_e = array_merge( $ids_e, $wpdb->get_col( $wpdb->prepare( "SELECT pm.post_id FROM {$wpdb->postmeta} pm JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_elementor_data' AND pm.meta_value LIKE %s AND p.post_status NOT IN ('trash','auto-draft','inherit') AND p.post_type <> 'revision'", '%' . $wpdb->esc_like( $tag ) . '%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 
 		$rows = array();
 		foreach ( array_unique( array_map( 'intval', array_merge( $ids_c, $ids_e ) ) ) as $id ) {
@@ -107,7 +122,7 @@ class GPAG_Migrate {
 			$n2                = 0;
 			$l2                = array();
 			$el                = get_post_meta( $id, '_elementor_data', true );
-			if ( is_string( $el ) && false !== strpos( $el, 'jzsa-album' ) ) {
+			if ( is_string( $el ) && self::has_tag( $el ) ) {
 				$data = json_decode( $el, true );
 				if ( is_array( $data ) ) {
 					self::walk( $data, $n2, $l2 );
@@ -156,7 +171,7 @@ class GPAG_Migrate {
 		}
 
 		$el = get_post_meta( $id, '_elementor_data', true );
-		if ( is_string( $el ) && false !== strpos( $el, 'jzsa-album' ) ) {
+		if ( is_string( $el ) && self::has_tag( $el ) ) {
 			$data = json_decode( $el, true );
 			if ( is_array( $data ) ) {
 				$n2    = 0;
@@ -230,7 +245,7 @@ class GPAG_Migrate {
 				Isi lama tersimpan sebagai revisi post. Hapus cache halaman (LiteSpeed/WP Rocket, dll.) bila ada.
 			</p></div>
 		<?php endif; ?>
-		<p>Mencari shortcode <code>[jzsa-album link="..."]</code> di isi post dan Elementor, lalu menggantinya dengan <code>[gphotos_album url="..."]</code>.
+		<p>Mencari shortcode <code>[jzsa-album link="..."]</code> dan <code>[embed-google-photos-album link="..."]</code> di isi post dan Elementor, lalu menggantinya dengan <code>[gphotos_album url="..."]</code>.
 		Opsi tampilan lama (mode, mosaic, width, dll.) dibuang; galeri memakai pengaturan di halaman ini.</p>
 
 		<?php if ( empty( $rows ) ) : ?>
@@ -265,7 +280,7 @@ class GPAG_Migrate {
 				<?php submit_button( 'Ubah semua (' . count( $rows ) . ' post)', 'primary', 'submit', false ); ?>
 			</form>
 		<?php endif; ?>
-		<p class="description">Selama plugin lama dinonaktifkan, shortcode <code>[jzsa-album]</code> yang belum diubah juga otomatis tampil dengan galeri ini.</p>
+		<p class="description">Selama plugin lama dinonaktifkan, shortcode lama yang belum diubah juga otomatis tampil dengan galeri ini.</p>
 		<?php
 	}
 }

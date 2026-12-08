@@ -2,6 +2,24 @@
 (function () {
 	'use strict';
 
+	var SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+
+	/* Cadangan: kalau tema tidak memuat gallery.css, muat sendiri. */
+	function ensureCss(root) {
+		var grid = root.querySelector('.gpag-grid');
+		if (!grid || getComputedStyle(grid).position === 'relative') return;
+		if (document.getElementById('gpag-js-css') || !SCRIPT_SRC) return;
+		var l = document.createElement('link');
+		l.rel = 'stylesheet';
+		l.id = 'gpag-js-css';
+		l.href = SCRIPT_SRC.replace(/gallery\.js(\?.*)?$/, 'gallery.css$1');
+		l.onload = function () {
+			instances.forEach(function (g) { g.layout(); });
+		};
+		document.head.appendChild(l);
+	}
+	var instances = [];
+
 	var ICON = {
 		close: '<svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>',
 		prev: '<svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>',
@@ -273,8 +291,16 @@
 			lb.querySelector('.gpag-lb-close').onclick = function () { self.close(); };
 			this.prevBtn.onclick = function () { self.go(-1); };
 			this.nextBtn.onclick = function () { self.go(1); };
+			// Klik area hitam di luar foto = tutup.
 			this.stage.addEventListener('click', function (e) {
-				if (e.target === self.stage) self.close();
+				var m = e.target;
+				if (m === self.stage) { self.close(); return; }
+				if (m.tagName !== 'IMG' || !m.naturalWidth) return;
+				var r = m.getBoundingClientRect();
+				var sc = Math.min(r.width / m.naturalWidth, r.height / m.naturalHeight);
+				var w = m.naturalWidth * sc, h = m.naturalHeight * sc;
+				var x0 = r.left + (r.width - w) / 2, y0 = r.top + (r.height - h) / 2;
+				if (e.clientX < x0 || e.clientX > x0 + w || e.clientY < y0 || e.clientY > y0 + h) self.close();
 			});
 
 			document.addEventListener('keydown', function (e) {
@@ -284,19 +310,43 @@
 				else if (e.key === 'ArrowRight') self.go(1);
 			});
 
-			// Swipe di HP.
-			var sx = 0, sy = 0, tracking = false;
+			// Swipe di HP: foto mengikuti jari, lepas untuk pindah.
+			var sx = 0, sy = 0, dx = 0, dy = 0, mode = null;
 			this.stage.addEventListener('touchstart', function (e) {
-				if (e.touches.length !== 1) { tracking = false; return; }
-				tracking = true; sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+				if (e.touches.length !== 1) { mode = null; return; }
+				sx = e.touches[0].clientX; sy = e.touches[0].clientY; dx = dy = 0; mode = 'pending';
 			}, { passive: true });
-			this.stage.addEventListener('touchend', function (e) {
-				if (!tracking) return;
-				tracking = false;
-				var dx = e.changedTouches[0].clientX - sx;
-				var dy = e.changedTouches[0].clientY - sy;
-				if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) self.go(dx < 0 ? 1 : -1);
-				else if (dy > 90 && Math.abs(dy) > Math.abs(dx)) self.close();
+			this.stage.addEventListener('touchmove', function (e) {
+				if (!mode || e.touches.length !== 1) return;
+				dx = e.touches[0].clientX - sx; dy = e.touches[0].clientY - sy;
+				if (mode === 'pending' && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+					mode = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+					lb.classList.add('is-dragging');
+				}
+				var m = self.stage.querySelector('.gpag-lb-media:not(.gpag-out-next):not(.gpag-out-prev)');
+				if (!m) return;
+				if (mode === 'x') m.style.transform = 'translateX(' + dx + 'px)';
+				else if (mode === 'y' && dy > 0) {
+					m.style.transform = 'translateY(' + dy + 'px) scale(' + Math.max(0.8, 1 - dy / 1500) + ')';
+					lb.style.backgroundColor = 'rgba(0,0,0,' + Math.max(0.4, 1 - dy / 500) + ')';
+				}
+			}, { passive: true });
+			this.stage.addEventListener('touchend', function () {
+				if (!mode) return;
+				var was = mode; mode = null;
+				lb.classList.remove('is-dragging');
+				var m = self.stage.querySelector('.gpag-lb-media:not(.gpag-out-next):not(.gpag-out-prev)');
+				var limit = Math.min(90, window.innerWidth * 0.18);
+				if (was === 'x' && Math.abs(dx) > limit && self.canGo(dx < 0 ? 1 : -1)) {
+					self.go(dx < 0 ? 1 : -1, true);
+				} else if (was === 'y' && dy > 110) {
+					self.close();
+				} else if (m) {
+					m.classList.add('is-snapping');
+					m.style.transform = '';
+					lb.style.backgroundColor = '';
+					setTimeout(function () { m.classList.remove('is-snapping'); }, 230);
+				}
 			}, { passive: true });
 
 			// Sembunyikan kontrol saat diam (seperti Google Photos).
@@ -340,17 +390,21 @@
 			}
 		},
 
-		go: function (d) {
+		canGo: function (d) {
 			var g = this.gallery, n = this.index + d;
+			return n >= 0 && (n < g.items.length || !g.done);
+		},
+
+		go: function (d, fromSwipe) {
+			var g = this.gallery, n = this.index + d, self = this;
 			if (n < 0) return;
 			if (n >= g.items.length) {
 				if (!g.done) {
-					var self = this;
-					g.load().then(function () { if (n < g.items.length) self.show(n); });
+					g.load().then(function () { if (n < g.items.length) self.show(n, d, fromSwipe); });
 				}
 				return;
 			}
-			this.show(n);
+			this.show(n, d, fromSwipe);
 		},
 
 		bigSize: function () {
@@ -361,31 +415,49 @@
 			};
 		},
 
-		show: function (i) {
+		show: function (i, dir, fromSwipe) {
 			var g = this.gallery, it = g.items[i];
 			if (!it) return;
 			this.index = i;
 			var s = this.bigSize();
-			var thumb = g.tiles[i].firstChild.currentSrc || g.tiles[i].firstChild.src;
+			var timg = g.tiles[i].firstChild;
+			var thumb = timg.currentSrc || timg.src || sizeUrl(it.u, 400, 400);
+			var stage = this.stage;
+			this.lb.style.backgroundColor = '';
 
-			this.stage.innerHTML = '';
+			// Animasi geser: foto lama keluar, foto baru masuk.
+			var old = stage.querySelectorAll('.gpag-lb-media');
+			for (var k = 0; k < old.length; k++) {
+				var o = old[k];
+				if (o.tagName === 'VIDEO') { try { o.pause(); } catch (e) {} }
+				if (dir) {
+					if (fromSwipe) o.style.transform = '';
+					o.classList.add(dir > 0 ? 'gpag-out-next' : 'gpag-out-prev');
+					(function (n) { setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 300); })(o);
+				} else {
+					o.parentNode.removeChild(o);
+				}
+			}
+
+			var media;
 			if (it.v) {
-				var v = el('video', 'gpag-lb-media');
-				v.controls = true;
-				v.autoplay = true;
-				v.playsInline = true;
-				v.poster = sizeUrl(it.u, s.w, s.h);
-				v.src = it.u + '=dv';
-				this.stage.appendChild(v);
+				media = el('video', 'gpag-lb-media');
+				media.controls = true;
+				media.autoplay = true;
+				media.playsInline = true;
+				media.poster = sizeUrl(it.u, s.w, s.h);
+				media.src = it.u + '=dv';
 			} else {
-				var img = el('img', 'gpag-lb-media');
-				img.alt = '';
-				img.src = thumb; // tampil instan (sudah ter-cache), lalu ganti resolusi tinggi.
-				this.stage.appendChild(img);
+				media = el('img', 'gpag-lb-media');
+				media.alt = '';
+				media.draggable = false;
+				media.src = thumb; // tampil instan (sudah ter-cache), lalu ganti resolusi tinggi.
 				var hi = new Image();
-				hi.onload = function () { if (img.parentNode) img.src = hi.src; };
+				hi.onload = function () { if (media.parentNode) media.src = hi.src; };
 				hi.src = sizeUrl(it.u, s.w, s.h);
 			}
+			if (dir) media.classList.add(dir > 0 ? 'gpag-in-next' : 'gpag-in-prev');
+			stage.appendChild(media);
 
 			this.dl.href = it.u + '=d';
 			this.openLink.href = g.cfg.url;
@@ -414,7 +486,11 @@
 		var nodes = document.querySelectorAll('.gpag[data-gpag]');
 		for (var i = 0; i < nodes.length; i++) {
 			if (nodes[i]._gpag) continue;
-			try { nodes[i]._gpag = new Gallery(nodes[i]); } catch (e) { if (window.console) console.error('[GPAG]', e); }
+			try {
+				nodes[i]._gpag = new Gallery(nodes[i]);
+				instances.push(nodes[i]._gpag);
+				ensureCss(nodes[i]);
+			} catch (e) { if (window.console) console.error('[GPAG]', e); }
 		}
 	}
 

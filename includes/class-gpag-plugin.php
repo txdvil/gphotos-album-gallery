@@ -25,6 +25,7 @@ class GPAG_Plugin {
 
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_assets' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'maybe_enqueue_early' ) );
 		add_shortcode( 'gphotos_album', array( $this, 'shortcode' ) );
 		add_filter( 'the_content', array( $this, 'auto_insert' ), 20 );
 		add_action( 'rest_api_init', array( $this, 'register_rest' ) );
@@ -75,6 +76,42 @@ class GPAG_Plugin {
 		wp_register_script( 'gpag', GPAG_URL . 'assets/gallery.js', array(), GPAG_VER, true );
 	}
 
+	private static $css_printed = false;
+
+	/**
+	 * Muat CSS di <head> kalau post ini jelas memakai galeri.
+	 */
+	public function maybe_enqueue_early() {
+		if ( ! is_singular() ) {
+			return;
+		}
+		$post = get_queried_object();
+		if ( ! $post instanceof WP_Post ) {
+			return;
+		}
+		if ( get_post_meta( $post->ID, self::META_URL, true ) || has_shortcode( (string) $post->post_content, 'gphotos_album' ) ) {
+			wp_enqueue_style( 'gpag' );
+		}
+	}
+
+	/**
+	 * Beberapa tema/page builder (mis. Elementor) tidak mencetak CSS yang di-enqueue
+	 * setelah <head>. Kalau CSS belum dimuat, cetak <link> langsung di dalam galeri.
+	 */
+	private function style_tag() {
+		if ( self::$css_printed || wp_style_is( 'gpag', 'done' ) ) {
+			return '';
+		}
+		if ( ! did_action( 'wp_head' ) ) {
+			wp_enqueue_style( 'gpag' ); // <head> belum dicetak: cara normal.
+			return '';
+		}
+		// <head> sudah lewat: cetak sekarang dan tandai selesai agar tidak dobel di footer.
+		self::$css_printed     = true;
+		wp_styles()->done[]    = 'gpag';
+		return '<link rel="stylesheet" id="gpag-inline-css" href="' . esc_url( add_query_arg( 'ver', GPAG_VER, GPAG_URL . 'assets/gallery.css' ) ) . '" media="all">' . "\n";
+	}
+
 	/**
 	 * [gphotos_album url="https://photos.app.goo.gl/xxxx" row_height="220" gap="4" load="scroll|all" header="1" full_width="0"]
 	 */
@@ -100,8 +137,8 @@ class GPAG_Plugin {
 				: '';
 		}
 
-		wp_enqueue_style( 'gpag' );
 		wp_enqueue_script( 'gpag' );
+		$css_tag = $this->style_tag();
 
 		// Kalau sudah ada di cache, sisipkan batch pertama langsung (tanpa request tambahan).
 		$initial = null;
@@ -127,6 +164,7 @@ class GPAG_Plugin {
 		$show_header = ! empty( $atts['header'] ) && '0' !== (string) $atts['header'];
 
 		ob_start();
+		echo $css_tag; // phpcs:ignore WordPress.Security.EscapeOutput -- dibuat dengan esc_url.
 		?>
 		<div class="<?php echo esc_attr( $classes ); ?>" data-gpag="<?php echo esc_attr( wp_json_encode( $config ) ); ?>">
 			<?php if ( $show_header ) : ?>

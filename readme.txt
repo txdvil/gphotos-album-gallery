@@ -3,7 +3,7 @@ Contributors: gwigwi
 Tags: google photos, gallery, album, justified, lightbox
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPLv2 or later
 
 Tampilkan SEMUA foto dari link album Google Photos di post WordPress, dengan tampilan seperti halaman Google Photos.

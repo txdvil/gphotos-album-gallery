@@ -53,6 +53,7 @@ class GPAG_Plugin {
 			'show_header'   => 1,
 			'full_width'    => 0,
 			'position'      => 'after',  // posisi default auto-insert.
+			'slideshow'     => 4,        // detik per foto saat slideshow.
 			'update_repo'   => '',
 			'update_token'  => '',
 		);
@@ -155,6 +156,7 @@ class GPAG_Plugin {
 			'gap'       => max( 0, min( 30, (int) $atts['gap'] ) ),
 			'load'      => 'all' === $atts['load'] ? 'all' : 'scroll',
 			'title'     => sanitize_text_field( $atts['title'] ),
+			'slide'     => max( 2, min( 30, (int) self::opt( 'slideshow' ) ) ),
 		);
 
 		$classes = 'gpag';
@@ -377,6 +379,7 @@ class GPAG_Plugin {
 			'load_mode'     => ( isset( $in['load_mode'] ) && 'all' === $in['load_mode'] ) ? 'all' : 'scroll',
 			'show_header'   => empty( $in['show_header'] ) ? 0 : 1,
 			'full_width'    => empty( $in['full_width'] ) ? 0 : 1,
+			'slideshow'     => isset( $in['slideshow'] ) ? max( 2, min( 30, (int) $in['slideshow'] ) ) : $d['slideshow'],
 			'position'      => ( isset( $in['position'] ) && in_array( $in['position'], array( 'after', 'before', 'none' ), true ) ) ? $in['position'] : 'after',
 		);
 
@@ -454,6 +457,10 @@ class GPAG_Plugin {
 						</td>
 					</tr>
 					<tr>
+						<th scope="row"><label for="gpag_slide">Slideshow (detik per foto)</label></th>
+						<td><input id="gpag_slide" type="number" min="2" max="30" name="<?php echo esc_attr( $n ); ?>[slideshow]" value="<?php echo esc_attr( $o['slideshow'] ); ?>" class="small-text"></td>
+					</tr>
+					<tr>
 						<th scope="row"><label for="gpag_cache">Cache (menit)</label></th>
 						<td><input id="gpag_cache" type="number" min="5" name="<?php echo esc_attr( $n ); ?>[cache_minutes]" value="<?php echo esc_attr( $o['cache_minutes'] ); ?>" class="small-text">
 						<p class="description">Berapa lama daftar foto disimpan sebelum diambil ulang dari Google. Foto baru di album muncul setelah cache habis.</p></td>
@@ -482,6 +489,8 @@ class GPAG_Plugin {
 				<?php wp_nonce_field( 'gpag_clear_cache' ); ?>
 				<?php submit_button( 'Hapus semua cache album', 'secondary', 'submit', false ); ?>
 			</form>
+
+			<?php GPAG_Migrate::render_section(); ?>
 
 			<hr>
 			<h2>Cara pakai</h2>

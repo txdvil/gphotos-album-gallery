@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+- **Slideshow otomatis**: tombol play/pause (atau tombol Spasi), bilah progres, kecepatan bisa diatur di pengaturan.
+- **Zoom**: pinch & double-tap di HP; scroll mouse, double-click, dan tombol kaca pembesar di desktop. Geser foto saat diperbesar; resolusi asli dimuat otomatis supaya tetap tajam.
+- **Bagikan per foto**: menu bagikan bawaan HP, atau WhatsApp / Facebook / X / salin link di desktop. Link membuka langsung foto tersebut (#foto-12).
+- URL berubah per foto saat dilihat; tombol Back di HP menutup penampil.
+- Tap foto di HP untuk menyembunyikan/menampilkan tombol.
+- **Migrasi**: alat di Settings → GPhotos Album untuk mengubah semua `[jzsa-album link="..."]` (isi post & Elementor) menjadi `[gphotos_album]`. Revisi/cadangan disimpan.
+- Shortcode `[jzsa-album]` otomatis ditampilkan dengan galeri ini bila plugin lamanya dinonaktifkan.
+
 ## 1.0.1
 - Perbaikan: foto tidak bisa diklik/diperbesar di tema Elementor karena CSS galeri tidak termuat. CSS kini dimuat di <head>, dicetak langsung bila tema terlambat, dan dimuat oleh JS sebagai cadangan.
 - Tombol penampil foto tidak lagi tertimpa gaya tombol dari tema.

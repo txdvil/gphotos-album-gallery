@@ -1,0 +1,68 @@
+name: Release plugin
+
+# Setiap push ke main: kalau versi di gphotos-album-gallery.php belum punya rilis,
+# buat zip plugin + tag vX.Y.Z + GitHub Release otomatis.
+# Situs WordPress mengecek rilis terbaru dan menampilkan "Update now".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Baca versi plugin
+        id: ver
+        run: |
+          VER=$(grep -m1 -E '^\s*\*\s*Version:' gphotos-album-gallery.php | awk '{print $NF}')
+          CONST=$(grep -m1 "'GPAG_VER'" gphotos-album-gallery.php | sed -E "s/.*'([0-9.]+)'.*/\1/")
+          echo "Header: $VER  |  GPAG_VER: $CONST"
+          if [ "$VER" != "$CONST" ]; then echo "::error::Version header ($VER) dan GPAG_VER ($CONST) berbeda"; exit 1; fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VER" >/dev/null; then
+            echo "Rilis v$VER sudah ada, dilewati."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Lint PHP
+        if: steps.ver.outputs.exists == 'false'
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Buat zip plugin
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          mkdir -p build/gphotos-album-gallery
+          cp -r gphotos-album-gallery.php readme.txt includes assets build/gphotos-album-gallery/
+          cd build && zip -rq gphotos-album-gallery.zip gphotos-album-gallery
+          unzip -l gphotos-album-gallery.zip | tail -1
+
+      - name: Ambil catatan rilis dari CHANGELOG.md
+        if: steps.ver.outputs.exists == 'false'
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          awk -v v="$V" '
+            $0 ~ "^## " { if (p) exit; if (index($0, v)) { p=1; next } }
+            p { print }
+          ' CHANGELOG.md > build/notes.md
+          [ -s build/notes.md ] || echo "Versi $V" > build/notes.md
+          cat build/notes.md
+
+      - name: Terbitkan release
+        if: steps.ver.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: v${{ steps.ver.outputs.version }}
+          body_path: build/notes.md
+          files: build/gphotos-album-gallery.zip
